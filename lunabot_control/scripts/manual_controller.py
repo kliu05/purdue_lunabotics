@@ -81,8 +81,10 @@ class ManualController:
 
     def __init__(self):
         self.joy_subscriber = rospy.Subscriber("joy0", Joy, self.joy_callback)
+        self.reduced_joy_subscriber = rospy.Subscriber("joy1", Joy, self.joy_callback_reduced)
         self.effort_publisher = rospy.Publisher("effort", RobotEffort, queue_size=1, latch=True)
         self.effort_msg = RobotEffort()
+        self.reduced_effort_msg = RobotEffort()
 
         self.error_msg = RobotErrors()
         self.error_subscriber = rospy.Subscriber("errors", RobotErrors, self.error_callback)
@@ -90,6 +92,8 @@ class ManualController:
 
         self.last_joy = Joy()
         self.last_joy.buttons = [0,0,0,0,0,0,0,0,0,0,0]
+        self.last_joy_reduced = Joy()
+        self.last_joy_reduced.buttons = [0,0,0,0,0,0,0,0,0,0,0]
 
         self.driving_mode = "Forwards"
         
@@ -100,10 +104,14 @@ class ManualController:
         self.latched_excavation_speed = 0
         self.excavation_is_latched = False
 
+        self.reducedDriveModifier = 0.5
+        self.reducedExcavationModifier = 0.25
+
         self.DEPOSITION_SPEED = 127
         self.ACTUATE_SPEED = 0.8 # percentage of max power
 
         self.publish = True
+        self.reduced = False
 
         self.stop()
 
@@ -128,6 +136,11 @@ class ManualController:
                 self.driving_mode = "Forwards"
 
             rospy.loginfo(f"Driving Direction: {self.driving_mode}")
+
+        if joy.axes[Axes.DPAD_HORIZONTAL] >= 0.5 and self.last_joy.axes[Axes.DPAD_HORIZONTAL] <= 0.5:
+            self.reduced = not self.reduced
+
+            rospy.loginfo(f"Reduced controls enabled: {self.reduced}")
 
         if joy.buttons[Buttons.LB.value] == 1 and self.last_joy.buttons[Buttons.LB.value] == 0:
             if (self.drive_speed_modifier <= self.slow_drive_speed):
@@ -216,9 +229,82 @@ class ManualController:
             self.effort_msg = effort_msg
             self.last_joy = joy
 
+    def joy_callback_reduced(self, joy):
+        if joy.buttons[Buttons.RB.value] == 1:
+            self.publish = False
+        else:
+            self.publish = True
+
+        # Start button: Stop the robot (Pause)
+        if joy.buttons[Buttons.START.value] == 1:
+            self.stop()
+            self.publish_manual_stop()
+            rospy.loginfo("Manual Control: Stopped")
+        else:
+            self.unpublish_manual_stop()
+            effort_msg = RobotEffort()
+
+            effort_msg.left_drive = 0
+            effort_msg.right_drive = 0
+
+            effort_msg.excavate = 0
+
+            # Set the drive effort to the left and right stick vertical axes (Tank Drive)
+            if self.driving_mode == "Forwards":
+                effort_msg.left_drive = constrain(joy.axes[Axes.L_STICK_VERTICAL.value]) * self.drive_speed_modifier * self.reducedDriveModifier
+                effort_msg.right_drive = constrain(joy.axes[Axes.R_STICK_VERTICAL.value]) * self.drive_speed_modifier * self.reducedDriveModifier
+            else:
+                effort_msg.left_drive = -1 * constrain(joy.axes[Axes.R_STICK_VERTICAL.value]) * self.drive_speed_modifier * self.reducedDriveModifier
+                effort_msg.right_drive = -1 * constrain(joy.axes[Axes.L_STICK_VERTICAL.value]) * self.drive_speed_modifier * self.reducedDriveModifier
+
+            effort_msg.left_drive = int(effort_msg.left_drive)
+            effort_msg.right_drive = int(effort_msg.right_drive)
+
+
+            # If not latched, use the trigger axis to control the excavation speed. Otherwise, use the latched speed
+            if self.excavation_is_latched:
+                effort_msg.excavate = self.latched_excavation_speed
+            else:
+                # Change the range of the trigger axis from [1, -1] to [0, 1]
+
+                # if the value is exactly 0, the joystick has not been properly started, so reset excavation to not move
+
+                if (joy.axes[Axes.RIGHT_TRIGGER.value] == 0):
+                    right_trigger_axis_normalized = 0
+                    #print("normR")
+                else:
+                    right_trigger_axis_normalized = (-joy.axes[Axes.RIGHT_TRIGGER.value] + 1) / 2
+
+                if (joy.axes[Axes.LEFT_TRIGGER.value] == 0):
+                    left_trigger_axis_normalized = 0
+                    #print("norm")
+                else:
+                    left_trigger_axis_normalized = (-joy.axes[Axes.LEFT_TRIGGER.value] + 1) / 2
+
+                # Take priority for right trigger. If it is nearly zero, use the left trigger instead
+                if (right_trigger_axis_normalized <= 0.01):
+                    effort_msg.excavate = -1 * constrain(left_trigger_axis_normalized) * self.reducedExcavationModifier
+                else:
+                    effort_msg.excavate = constrain(right_trigger_axis_normalized) * self.reducedExcavationModifier
+
+            # Dpad up/down - control linear actuators
+            effort_msg.lin_act = int(constrain(joy.axes[Axes.DPAD_VERTICAL.value]) * self.ACTUATE_SPEED)
+
+            # Deposition- B to go, view/select/back to move backwards
+            if (joy.buttons[Buttons.B.value] == 1):
+                effort_msg.deposit = self.DEPOSITION_SPEED
+            elif (joy.buttons[Buttons.BACK.value] == 1):
+                effort_msg.deposit = -1 * self.DEPOSITION_SPEED
+
+            self.reduced_effort_msg = effort_msg
+            self.last_joy_reduced = joy
+
     def loop(self):
         if self.publish:
-            self.effort_publisher.publish(self.effort_msg)
+            if not self.reduced:
+                self.effort_publisher.publish(self.effort_msg)
+            else:
+                self.effort_publisher.publish(self.reduced_effort_msg)
 
     def stop(self):
         self.effort_msg.left_drive = 0
