@@ -92,6 +92,7 @@ class ManualController:
 
         self.last_joy = Joy()
         self.last_joy.buttons = [0,0,0,0,0,0,0,0,0,0,0]
+        self.last_joy.axes = [0,0,0,0,0,0,0,0]
         self.last_joy_reduced = Joy()
         self.last_joy_reduced.buttons = [0,0,0,0,0,0,0,0,0,0,0]
 
@@ -137,7 +138,7 @@ class ManualController:
 
             rospy.loginfo(f"Driving Direction: {self.driving_mode}")
 
-        if joy.axes[Axes.DPAD_HORIZONTAL] >= 0.5 and self.last_joy.axes[Axes.DPAD_HORIZONTAL] <= 0.5:
+        if joy.axes[Axes.DPAD_HORIZONTAL.value] >= 0.5 and self.last_joy.axes[Axes.DPAD_HORIZONTAL.value] <= 0.5:
             self.reduced = not self.reduced
 
             rospy.loginfo(f"Reduced controls enabled: {self.reduced}")
@@ -282,6 +283,7 @@ class ManualController:
                 else:
                     effort_msg.excavate = constrain(right_trigger_axis_normalized) * self.reducedExcavationModifier
 
+            effort_msg.excavate = int(effort_msg.excavate)
             # Dpad up/down - control linear actuators
             effort_msg.lin_act = int(constrain(joy.axes[Axes.DPAD_VERTICAL.value]) * self.ACTUATE_SPEED)
 
