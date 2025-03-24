@@ -230,11 +230,6 @@ class ManualController:
             self.last_joy = joy
 
     def joy_callback_reduced(self, joy):
-        if joy.buttons[Buttons.RB.value] == 1:
-            self.publish = False
-        else:
-            self.publish = True
-
         # Start button: Stop the robot (Pause)
         if joy.buttons[Buttons.START.value] == 1:
             self.stop()
