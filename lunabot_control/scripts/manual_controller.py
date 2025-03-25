@@ -36,6 +36,9 @@ import numpy as np
 def constrain(joy_in: float):
     return np.int8(np.clip(joy_in, -1, 1) * 127)
 
+def constrain_RPM(joy_in: float, max_speed):
+    return np.int32(np.clip(joy_in, -1, 1) * max_speed)
+
 class Buttons(Enum):
     A = 0
     B = 1
@@ -98,9 +101,10 @@ class ManualController:
 
         self.driving_mode = "Forwards"
         
-        self.drive_speed_modifier = 1
-        self.slow_drive_speed = 0.5
+        self._max_speed = rospy.get_param("~max_speed", 3000) # in rpm
+        self.slow_drive_speed = 0.25
         self.fast_drive_speed = 1
+        self.drive_speed_modifier = self.fast_drive_speed
 
         self.latched_excavation_speed = 0
         self.excavation_is_latched = False
@@ -108,7 +112,8 @@ class ManualController:
         self.reducedDriveModifier = 0.5
         self.reducedExcavationModifier = 0.25
 
-        self.DEPOSITION_SPEED = 127
+        self.DEPOSITION_SPEED = 3000
+        self.EXCAVATION_SPEED = 3000
         self.ACTUATE_SPEED = 0.8 # percentage of max power
 
         self.publish = True
@@ -172,11 +177,11 @@ class ManualController:
 
             # Set the drive effort to the left and right stick vertical axes (Tank Drive)
             if self.driving_mode == "Forwards":
-                effort_msg.left_drive = constrain(joy.axes[Axes.L_STICK_VERTICAL.value]) * self.drive_speed_modifier
-                effort_msg.right_drive = constrain(joy.axes[Axes.R_STICK_VERTICAL.value]) * self.drive_speed_modifier
+                effort_msg.left_drive = constrain_RPM(joy.axes[Axes.L_STICK_VERTICAL.value], self._max_speed) * self.drive_speed_modifier
+                effort_msg.right_drive = constrain_RPM(joy.axes[Axes.R_STICK_VERTICAL.value], self._max_speed) * self.drive_speed_modifier
             else:
-                effort_msg.left_drive = -1 * constrain(joy.axes[Axes.R_STICK_VERTICAL.value]) * self.drive_speed_modifier
-                effort_msg.right_drive = -1 * constrain(joy.axes[Axes.L_STICK_VERTICAL.value]) * self.drive_speed_modifier
+                effort_msg.left_drive = -1 * constrain_RPM(joy.axes[Axes.R_STICK_VERTICAL.value], self._max_speed) * self.drive_speed_modifier
+                effort_msg.right_drive = -1 * constrain_RPM(joy.axes[Axes.L_STICK_VERTICAL.value], self._max_speed) * self.drive_speed_modifier
 
             effort_msg.left_drive = int(effort_msg.left_drive)
             effort_msg.right_drive = int(effort_msg.right_drive)
@@ -204,9 +209,9 @@ class ManualController:
 
                 # Take priority for right trigger. If it is nearly zero, use the left trigger instead
                 if (right_trigger_axis_normalized <= 0.01):
-                    effort_msg.excavate = -1 * constrain(left_trigger_axis_normalized)
+                    effort_msg.excavate = -1 * constrain_RPM(left_trigger_axis_normalized, self.EXCAVATION_SPEED)
                 else:
-                    effort_msg.excavate = constrain(right_trigger_axis_normalized)
+                    effort_msg.excavate = constrain_RPM(right_trigger_axis_normalized, self.EXCAVATION_SPEED)
 
             # Y button: latch excavation speed. This keeps excavation at the same speed until the latch is released
             if joy.buttons[Buttons.Y.value] == 1 and self.last_joy.buttons[Buttons.Y.value] == 0:  
@@ -247,11 +252,11 @@ class ManualController:
 
             # Set the drive effort to the left and right stick vertical axes (Tank Drive)
             if self.driving_mode == "Forwards":
-                effort_msg.left_drive = constrain(joy.axes[Axes.L_STICK_VERTICAL.value]) * self.drive_speed_modifier * self.reducedDriveModifier
-                effort_msg.right_drive = constrain(joy.axes[Axes.R_STICK_VERTICAL.value]) * self.drive_speed_modifier * self.reducedDriveModifier
+                effort_msg.left_drive = constrain_RPM(joy.axes[Axes.L_STICK_VERTICAL.value], self._max_speed) * self.drive_speed_modifier * self.reducedDriveModifier
+                effort_msg.right_drive = constrain_RPM(joy.axes[Axes.R_STICK_VERTICAL.value], self._max_speed) * self.drive_speed_modifier * self.reducedDriveModifier
             else:
-                effort_msg.left_drive = -1 * constrain(joy.axes[Axes.R_STICK_VERTICAL.value]) * self.drive_speed_modifier * self.reducedDriveModifier
-                effort_msg.right_drive = -1 * constrain(joy.axes[Axes.L_STICK_VERTICAL.value]) * self.drive_speed_modifier * self.reducedDriveModifier
+                effort_msg.left_drive = -1 * constrain_RPM(joy.axes[Axes.R_STICK_VERTICAL.value], self._max_speed) * self.drive_speed_modifier * self.reducedDriveModifier
+                effort_msg.right_drive = -1 * constrain_RPM(joy.axes[Axes.L_STICK_VERTICAL.value], self._max_speed) * self.drive_speed_modifier * self.reducedDriveModifier
 
             effort_msg.left_drive = int(effort_msg.left_drive)
             effort_msg.right_drive = int(effort_msg.right_drive)
@@ -279,9 +284,9 @@ class ManualController:
 
                 # Take priority for right trigger. If it is nearly zero, use the left trigger instead
                 if (right_trigger_axis_normalized <= 0.01):
-                    effort_msg.excavate = -1 * constrain(left_trigger_axis_normalized) * self.reducedExcavationModifier
+                    effort_msg.excavate = -1 * constrain_RPM(left_trigger_axis_normalized, self.EXCAVATION_SPEED) * self.reducedExcavationModifier
                 else:
-                    effort_msg.excavate = constrain(right_trigger_axis_normalized) * self.reducedExcavationModifier
+                    effort_msg.excavate = constrain_RPM(right_trigger_axis_normalized, self.EXCAVATION_SPEED) * self.reducedExcavationModifier
 
             effort_msg.excavate = int(effort_msg.excavate)
             # Dpad up/down - control linear actuators
