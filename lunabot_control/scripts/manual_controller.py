@@ -128,7 +128,7 @@ class ManualController:
     def publish_manual_stop(self):
         self.error_msg.manual_stop = True
         self.error_pub.publish(self.error_msg)
-        self.effort_msg.should_reset = True
+        self.effort_msg.should_reset = 1
 
     def unpublish_manual_stop(self):
         self.error_msg.manual_stop = False
@@ -157,6 +157,11 @@ class ManualController:
             self.publish = False
         else:
             self.publish = True
+            
+        if joy.buttons[Buttons.POWER.value] == 1:
+            # relay!
+            self.effort_msg.should_reset = 2
+            self.effort_publisher.publish(self.effort_msg)
 
         # Start button: Stop the robot (Pause) and turns autonomy off (must be restarted manually)
         if joy.buttons[Buttons.START.value] == 1:
@@ -171,7 +176,7 @@ class ManualController:
             effort_msg.right_drive = 0
 
             effort_msg.excavate = 0
-            effort_msg.should_reset = False
+            effort_msg.should_reset = 0
 
             # Set the drive effort to the left and right stick vertical axes (Tank Drive)
             if self.driving_mode == "Forwards":

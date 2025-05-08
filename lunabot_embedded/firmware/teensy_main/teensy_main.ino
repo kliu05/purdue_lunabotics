@@ -20,13 +20,18 @@ uint8_t buffer[64];
 uint8_t flags = 0;
 
 void ctrl() {
+  int motor_reset;
+  if (effort.should_reset == 1) motor_reset = 1;
+  else motor_reset = 0;
+  
   actuation::cb(effort.lin_act);
-  drivetrain::cb(effort.left_drive, effort.right_drive, effort.should_reset);
-  deposition::cb(effort.deposit, effort.should_reset);
-  excavation::cb(effort.excavate, effort.should_reset);
+  drivetrain::cb(effort.left_drive, effort.right_drive, motor_reset);
+  deposition::cb(effort.deposit, motor_reset);
+  excavation::cb(effort.excavate, motor_reset);
   LEDs::cb(effort.led_color);
-  if (effort.should_reset) digitalWrite(9, HIGH); // RELAY ALWAYS ON
-  else digitalWrite(9, HIGH); // RELAY ALWAYS ON
+
+  if (effort.should_reset == 2) digitalWrite(9, LOW); // Turns off relay
+  else digitalWrite(9, HIGH); // Turns on relay
 }
 
 void send() {

@@ -36,7 +36,7 @@ typedef struct _RobotEffort {
     int32_t right_drive;
     int32_t excavate;
     int32_t deposit;
-    bool should_reset;
+    int32_t should_reset;
     int32_t led_color;
 } RobotEffort;
 
@@ -105,7 +105,7 @@ X(a, STATIC,   SINGULAR, SINT32,   left_drive,        2) \
 X(a, STATIC,   SINGULAR, SINT32,   right_drive,       3) \
 X(a, STATIC,   SINGULAR, SINT32,   excavate,          4) \
 X(a, STATIC,   SINGULAR, SINT32,   deposit,           5) \
-X(a, STATIC,   SINGULAR, BOOL,     should_reset,      6) \
+X(a, STATIC,   SINGULAR, SINT32,   should_reset,      6) \
 X(a, STATIC,   SINGULAR, SINT32,   led_color,         7)
 #define RobotEffort_CALLBACK NULL
 #define RobotEffort_DEFAULT NULL
@@ -119,7 +119,7 @@ extern const pb_msgdesc_t RobotEffort_msg;
 
 /* Maximum encoded size of messages (where known) */
 #define ROBOTMSGS_PB_H_MAX_SIZE                  RobotSensors_size
-#define RobotEffort_size                         38
+#define RobotEffort_size                         42
 #define RobotSensors_size                        87
 
 #ifdef __cplusplus
